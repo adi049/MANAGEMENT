@@ -1,0 +1,53 @@
+-- SUPERSEDED — DO NOT RUN. See the current verified/applied migration history in README.md.
+-- ============================================================================
+-- PHASE 4 SCHEDULING — STATUS: SUPERSEDED — a schedule already exists
+-- ============================================================================
+--
+-- VERIFIED (owner-reported, SQL Editor, 2026-08-25):
+--   pg_cron is enabled, and cron.job already contains:
+--
+--     jobid | jobname                | schedule   | active
+--     ------+---------------------------------------+-------
+--     1     | membership-daily-check | 0 3 * * *  | true          (03:00 UTC ≈ 08:30 IST, daily)
+--
+-- ┌─────────────────────────────────────────────────────────────────────────┐
+-- │ DO NOT RUN the schedule block below — running it would create a         │
+-- │ SECOND daily generation job (duplicate work). The proposed block is     │
+-- │ retained for provenance only.                                           │
+-- └─────────────────────────────────────────────────────────────────────────┘
+--
+-- ── PENDING APPROVAL — DO NOT RUN YET ───────────────────────────────────────
+-- VERIFIED (owner, 2026-08-25): job 1's command currently runs the flip FIRST.
+-- Required order is generator → flip: the hardened expired-block only fires
+-- while the membership is still 'active', and generator-first guarantees that
+-- invariant can never be broken by status normalization timing — it also keeps
+-- day-boundary semantics unambiguous if the generation window is ever widened.
+--
+-- Minimal in-place fix (preserves jobid 1, name membership-daily-check,
+-- schedule '0 3 * * *', active=true — alter_job has no name param and null
+-- params keep current values; ONLY command changes):
+--
+--   select cron.alter_job(
+--     job_id := 1,
+--     command := $cmd$
+--       select public.generate_membership_notifications();
+--       select public.update_membership_statuses();
+--     $cmd$
+--   );
+--
+-- Verify after:
+--   select jobid, jobname, schedule, active, command from cron.job where jobid = 1;
+--
+-- Rollback: same statement with the two lines swapped back.
+-- Not executed by the assistant — awaiting owner approval.
+--
+-- ── ORIGINAL PROPOSAL (provenance only — withdrawn) ─────────────────────────
+-- (Would have been: enable pg_cron; create one daily job 'luna-management-daily-maintenance'
+--  at '5 0 * * *' running generator then status flip. No longer needed —
+--  job 1 exists and 03:00 UTC is an equally sound time: UTC midnight has
+--  passed, so current_date semantics are already correct for the day.
+--  For IST the generated day boundary still follows the DB timezone (UTC),
+--  which is how all backend functions already behave.)
+--
+-- Nothing in this file has ever been executed.
+-- ============================================================================

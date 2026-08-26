@@ -1,0 +1,12 @@
+schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check
+public,business_users,Users can view their business membership,PERMISSIVE,{authenticated},SELECT,(user_id = auth.uid()),null
+public,businesses,Users can view their businesses,PERMISSIVE,{authenticated},SELECT,(id IN ( SELECT get_my_business_ids() AS get_my_business_ids)),null
+public,members,Users can manage their business members,PERMISSIVE,{authenticated},ALL,(business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids)),(business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids))
+public,memberships,Users can manage their memberships,PERMISSIVE,{authenticated},ALL,"(member_id IN ( SELECT members.id FROM members WHERE (members.business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids))))","(member_id IN ( SELECT members.id FROM members WHERE (members.business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids))))"
+public,notifications,Users can manage their business notifications,PERMISSIVE,{authenticated},ALL,(business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids)),(business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids))
+public,payments,Users can manage their payments,PERMISSIVE,{authenticated},ALL,"(member_id IN ( SELECT members.id FROM members WHERE (members.business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids))))","(member_id IN ( SELECT members.id FROM members WHERE (members.business_id IN ( SELECT members.business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids)))))"
+public,plans,Users can manage their business plans,PERMISSIVE,{authenticated},ALL,(business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids)),(business_id IN ( SELECT get_my_business_ids() AS get_my_business_ids))
+storage,objects,Users can delete member photos,PERMISSIVE,{authenticated},DELETE,(bucket_id = 'member-photos'::text),null
+storage,objects,Users can update member photos,PERMISSIVE,{authenticated},UPDATE,(bucket_id = 'member-photos'::text),(bucket_id = 'member-photos'::text)
+storage,objects,Users can upload member photos,PERMISSIVE,{authenticated},INSERT,null,(bucket_id = 'member-photos'::text)
+storage,objects,Users can view member photos,PERMISSIVE,{authenticated},SELECT,(bucket_id = 'member-photos'::text),null

@@ -1,0 +1,29 @@
+table_name,constraint_type,constraint_name,column_name,references_table,references_column,check_clause
+business_users,CHECK,business_users_role_check,,business_users,role,"(role = ANY (ARRAY['owner'::text, 'staff'::text]))"
+business_users,FOREIGN KEY,business_users_business_id_fkey,business_id,businesses,id,
+business_users,FOREIGN KEY,business_users_user_id_fkey,user_id,auth.users,id,
+business_users,PRIMARY KEY,business_users_pkey,id,business_users,id,
+business_users,UNIQUE,business_users_user_id_business_id_key,"user_id,business_id",,,
+businesses,PRIMARY KEY,businesses_pkey,id,businesses,id,
+members,CHECK,members_status_check,,members,status,"(status = ANY (ARRAY['active'::text, 'inactive'::text]))"
+members,FOREIGN KEY,members_business_id_fkey,business_id,businesses,id,
+members,PRIMARY KEY,members_pkey,id,members,id,
+members,UNIQUE,members_business_id_member_code_key,"business_id,member_code",,,
+memberships,CHECK,memberships_fee_amount_check,,memberships,fee_amount,(fee_amount >= (0)::numeric)
+memberships,CHECK,memberships_status_check,,memberships,status,"(status = ANY (ARRAY['active'::text, 'expired'::text, 'cancelled'::text]))"
+memberships,FOREIGN KEY,memberships_member_id_fkey,member_id,members,id,
+memberships,FOREIGN KEY,memberships_plan_id_fkey,plan_id,plans,id,
+memberships,PRIMARY KEY,memberships_pkey,id,memberships,id,
+notifications,FOREIGN KEY,notifications_business_id_fkey,business_id,businesses,id,
+notifications,FOREIGN KEY,notifications_member_id_fkey,member_id,members,id,
+notifications,PRIMARY KEY,notifications_pkey,id,notifications,id,
+payments,CHECK,payments_amount_check,,payments,amount,(amount >= (0)::numeric)
+payments,CHECK,payments_payment_method_check,,payments,payment_method,"(payment_method = ANY (ARRAY['cash'::text, 'upi'::text, 'card'::text, 'other'::text]))"
+payments,CHECK,payments_payment_status_check,,payments,payment_status,"(payment_status = ANY (ARRAY['paid'::text, 'pending'::text, 'partial'::text]))"
+payments,FOREIGN KEY,payments_member_id_fkey,member_id,members,id,
+payments,FOREIGN KEY,payments_membership_id_fkey,membership_id,memberships,id,
+payments,PRIMARY KEY,payments_pkey,id,payments,id,
+plans,CHECK,plans_duration_months_check,,plans,duration_months,(duration_months > 0)
+plans,CHECK,plans_price_check,,plans,price,(price >= (0)::numeric)
+plans,FOREIGN KEY,plans_business_id_fkey,business_id,businesses,id,
+plans,PRIMARY KEY,plans_pkey,id,plans,id,
