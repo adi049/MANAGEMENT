@@ -1,0 +1,1061 @@
+function_name,arguments,returns,security,language,definition
+calculate_membership_end_date,"p_start_date date, p_duration_months integer",date,security invoker,sql,"
+  select (
+    p_start_date
+    + make_interval(months => p_duration_months)
+    - interval '1 day'
+  )::date;
+"
+create_business,"p_name text, p_type text, p_phone text DEFAULT NULL::text, p_email text DEFAULT NULL::text, p_address text DEFAULT NULL::text",businesses,security definer,plpgsql,"
+declare
+  v_business public.businesses;
+begin
+
+  -- User must be logged in
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  -- Prevent accidentally creating multiple businesses
+  if exists (
+    select 1
+    from public.business_users
+    where user_id = auth.uid()
+  ) then
+    raise exception 'This account already has a business';
+  end if;
+
+  -- Validate required fields
+  if trim(coalesce(p_name, '')) = '' then
+    raise exception 'Business name is required';
+  end if;
+
+  if trim(coalesce(p_type, '')) = '' then
+    raise exception 'Business type is required';
+  end if;
+
+  -- Create business
+  insert into public.businesses (
+    name,
+    business_type,
+    phone,
+    email,
+    address
+  )
+  values (
+    trim(p_name),
+    trim(p_type),
+    nullif(trim(p_phone), ''),
+    nullif(trim(p_email), ''),
+    nullif(trim(p_address), '')
+  )
+  returning * into v_business;
+
+  -- Link logged-in user to the business as owner
+  insert into public.business_users (
+    user_id,
+    business_id,
+    role
+  )
+  values (
+    auth.uid(),
+    v_business.id,
+    'owner'
+  );
+
+  return v_business;
+
+exception
+  when unique_violation then
+    raise exception 'Business setup already exists for this account';
+end;
+"
+create_member,"p_business_id uuid, p_name text, p_phone text, p_address text DEFAULT NULL::text, p_government_id text DEFAULT NULL::text, p_photo_url text DEFAULT NULL::text",uuid,security definer,plpgsql,"
+declare
+  v_member_id uuid;
+  v_member_code text;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  -- Check that the logged-in user owns/works for this business
+  if not exists (
+    select 1
+    from business_users
+    where user_id = auth.uid()
+      and business_id = p_business_id
+  ) then
+    raise exception 'You do not have access to this business';
+  end if;
+
+  -- Basic validation
+  if trim(p_name) = '' then
+    raise exception 'Member name is required';
+  end if;
+
+  if trim(p_phone) = '' then
+    raise exception 'Phone number is required';
+  end if;
+
+  -- Create member first
+  insert into members (
+    business_id,
+    member_code,
+    name,
+    phone,
+    address,
+    government_id,
+    photo_url,
+    status
+  )
+  values (
+    p_business_id,
+    'TEMP',
+    trim(p_name),
+    trim(p_phone),
+    p_address,
+    p_government_id,
+    p_photo_url,
+    'active'
+  )
+  returning id into v_member_id;
+
+  -- Generate readable member ID
+  v_member_code :=
+    'MEM-' ||
+    upper(substr(replace(v_member_id::text, '-', ''), 1, 10));
+
+  update members
+  set member_code = v_member_code
+  where id = v_member_id;
+
+  return v_member_id;
+
+end;
+"
+create_membership,"p_member_id uuid, p_plan_id uuid, p_start_date date",uuid,security definer,plpgsql,"
+declare
+  v_membership_id uuid;
+  v_business_id uuid;
+  v_duration integer;
+  v_price numeric;
+  v_end_date date;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  -- Check that member belongs to current user's business
+  select m.business_id
+  into v_business_id
+  from members m
+  where m.id = p_member_id;
+
+  if v_business_id is null then
+    raise exception 'Member not found';
+  end if;
+
+  if not exists (
+    select 1
+    from business_users bu
+    where bu.user_id = auth.uid()
+      and bu.business_id = v_business_id
+  ) then
+    raise exception 'You do not have access to this member';
+  end if;
+
+  -- Get plan details
+  select duration_months, price
+  into v_duration, v_price
+  from plans
+  where id = p_plan_id
+    and business_id = v_business_id
+    and is_active = true;
+
+  if v_duration is null then
+    raise exception 'Plan not found or inactive';
+  end if;
+
+  -- Calculate expiry
+  v_end_date := calculate_membership_end_date(
+    p_start_date,
+    v_duration
+  );
+
+  -- Create membership
+  insert into memberships (
+    member_id,
+    plan_id,
+    start_date,
+    end_date,
+    plan_duration_months,
+    fee_amount,
+    status
+  )
+  values (
+    p_member_id,
+    p_plan_id,
+    p_start_date,
+    v_end_date,
+    v_duration,
+    v_price,
+    'active'
+  )
+  returning id into v_membership_id;
+
+  return v_membership_id;
+
+end;
+"
+create_my_business,"p_name text, p_business_type text, p_phone text DEFAULT NULL::text, p_email text DEFAULT NULL::text, p_address text DEFAULT NULL::text",uuid,security definer,plpgsql,"
+declare
+  v_business_id uuid;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  insert into businesses (
+    name,
+    business_type,
+    phone,
+    email,
+    address
+  )
+  values (
+    p_name,
+    p_business_type,
+    p_phone,
+    p_email,
+    p_address
+  )
+  returning id into v_business_id;
+
+  insert into business_users (
+    user_id,
+    business_id,
+    role
+  )
+  values (
+    auth.uid(),
+    v_business_id,
+    'owner'
+  );
+
+  return v_business_id;
+
+end;
+"
+create_payment,"p_member_id uuid, p_membership_id uuid, p_amount numeric, p_payment_method text, p_payment_status text DEFAULT 'paid'::text, p_notes text DEFAULT NULL::text",uuid,security definer,plpgsql,"
+declare
+  v_payment_id uuid;
+  v_business_id uuid;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  if p_amount < 0 then
+    raise exception 'Amount cannot be negative';
+  end if;
+
+  -- Verify member belongs to current user's business
+  select business_id
+  into v_business_id
+  from members
+  where id = p_member_id;
+
+  if v_business_id is null then
+    raise exception 'Member not found';
+  end if;
+
+  if not exists (
+    select 1
+    from business_users
+    where user_id = auth.uid()
+      and business_id = v_business_id
+  ) then
+    raise exception 'You do not have access to this member';
+  end if;
+
+  -- Verify membership belongs to member
+  if not exists (
+    select 1
+    from memberships
+    where id = p_membership_id
+      and member_id = p_member_id
+  ) then
+    raise exception 'Membership does not belong to this member';
+  end if;
+
+  insert into payments (
+    member_id,
+    membership_id,
+    amount,
+    payment_method,
+    payment_status,
+    notes
+  )
+  values (
+    p_member_id,
+    p_membership_id,
+    p_amount,
+    p_payment_method,
+    p_payment_status,
+    p_notes
+  )
+  returning id into v_payment_id;
+
+  return v_payment_id;
+
+end;
+"
+create_plan,"p_business_id uuid, p_name text, p_duration_months integer, p_price numeric",uuid,security definer,plpgsql,"
+declare
+  v_plan_id uuid;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  if not exists (
+    select 1
+    from business_users
+    where user_id = auth.uid()
+      and business_id = p_business_id
+  ) then
+    raise exception 'Access denied';
+  end if;
+
+  if trim(p_name) = '' then
+    raise exception 'Plan name is required';
+  end if;
+
+  if p_duration_months <= 0 then
+    raise exception 'Duration must be greater than zero';
+  end if;
+
+  if p_price < 0 then
+    raise exception 'Price cannot be negative';
+  end if;
+
+  insert into plans (
+    business_id,
+    name,
+    duration_months,
+    price,
+    is_active
+  )
+  values (
+    p_business_id,
+    trim(p_name),
+    p_duration_months,
+    p_price,
+    true
+  )
+  returning id into v_plan_id;
+
+  return v_plan_id;
+
+end;
+"
+deactivate_member,p_member_id uuid,boolean,security definer,plpgsql,"
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  update members
+  set
+    status = 'inactive',
+    updated_at = now()
+  where id = p_member_id
+    and business_id in (
+      select business_id
+      from business_users
+      where user_id = auth.uid()
+    );
+
+  if not found then
+    raise exception 'Member not found or access denied';
+  end if;
+
+  return true;
+
+end;
+"
+deactivate_plan,p_plan_id uuid,boolean,security definer,plpgsql,"
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  update plans
+  set is_active = false
+  where id = p_plan_id
+    and business_id in (
+      select business_id
+      from business_users
+      where user_id = auth.uid()
+    );
+
+  if not found then
+    raise exception 'Plan not found or access denied';
+  end if;
+
+  return true;
+
+end;
+"
+generate_membership_notifications,,void,security definer,plpgsql,"
+begin
+
+  -- 1 DAY BEFORE EXPIRY
+
+  insert into notifications (
+    business_id,
+    member_id,
+    type,
+    title,
+    message,
+    due_date
+  )
+  select
+    m.business_id,
+    m.id,
+    'payment_due',
+    'Payment Due Tomorrow',
+    m.name || '''s membership expires tomorrow.',
+    ms.end_date
+  from memberships ms
+  join members m on m.id = ms.member_id
+  where ms.status = 'active'
+    and ms.end_date = current_date + interval '1 day'
+    and not exists (
+      select 1
+      from notifications n
+      where n.member_id = m.id
+        and n.type = 'payment_due'
+        and n.due_date = ms.end_date
+    );
+
+
+  -- EXPIRY DAY
+
+  insert into notifications (
+    business_id,
+    member_id,
+    type,
+    title,
+    message,
+    due_date
+  )
+  select
+    m.business_id,
+    m.id,
+    'expired',
+    'Membership Expired',
+    m.name || '''s membership has expired today.',
+    ms.end_date
+  from memberships ms
+  join members m on m.id = ms.member_id
+  where ms.end_date = current_date
+    and not exists (
+      select 1
+      from notifications n
+      where n.member_id = m.id
+        and n.type = 'expired'
+        and n.due_date = ms.end_date
+    );
+
+end;
+"
+get_active_plans,,"TABLE(plan_id uuid, name text, duration_months integer, price numeric)",security definer,sql,"
+  select
+    p.id,
+    p.name,
+    p.duration_months,
+    p.price
+  from plans p
+  where p.business_id in (
+    select business_id
+    from business_users
+    where user_id = auth.uid()
+  )
+  and p.is_active = true
+  order by p.duration_months asc;
+"
+get_current_membership,p_member_id uuid,"TABLE(membership_id uuid, plan_name text, start_date date, end_date date, fee_amount numeric, status text, days_remaining integer)",security definer,sql,"
+  select
+    ms.id,
+    p.name,
+    ms.start_date,
+    ms.end_date,
+    ms.fee_amount,
+    case
+      when ms.end_date < current_date then 'expired'
+      when ms.start_date > current_date then 'upcoming'
+      else 'active'
+    end,
+    (ms.end_date - current_date)::integer
+  from memberships ms
+  left join plans p
+    on p.id = ms.plan_id
+  join members m
+    on m.id = ms.member_id
+  where ms.member_id = p_member_id
+    and m.business_id in (
+      select business_id
+      from business_users
+      where user_id = auth.uid()
+    )
+  order by ms.end_date desc
+  limit 1;
+"
+get_dashboard_stats,,json,security definer,plpgsql,"
+declare
+  v_business_ids uuid[];
+  v_total_members integer;
+  v_active_members integer;
+  v_expiring_tomorrow integer;
+  v_expired_members integer;
+  v_today_collection numeric;
+  v_pending_amount numeric;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  select array_agg(business_id)
+  into v_business_ids
+  from business_users
+  where user_id = auth.uid();
+
+  if v_business_ids is null then
+    return json_build_object(
+      'total_members', 0,
+      'active_members', 0,
+      'expiring_tomorrow', 0,
+      'expired_members', 0,
+      'today_collection', 0,
+      'pending_amount', 0
+    );
+  end if;
+
+
+  -- Total members
+
+  select count(*)
+  into v_total_members
+  from members
+  where business_id = any(v_business_ids);
+
+
+  -- Active members
+  -- Member is active if they have a current active membership
+
+  select count(distinct m.id)
+  into v_active_members
+  from members m
+  join memberships ms
+    on ms.member_id = m.id
+  where m.business_id = any(v_business_ids)
+    and ms.status = 'active'
+    and ms.start_date <= current_date
+    and ms.end_date >= current_date;
+
+
+  -- Expiring tomorrow
+
+  select count(distinct ms.member_id)
+  into v_expiring_tomorrow
+  from memberships ms
+  join members m
+    on m.id = ms.member_id
+  where m.business_id = any(v_business_ids)
+    and ms.status = 'active'
+    and ms.end_date = current_date + 1;
+
+
+  -- Expired members
+
+  select count(distinct m.id)
+  into v_expired_members
+  from members m
+  join memberships ms
+    on ms.member_id = m.id
+  where m.business_id = any(v_business_ids)
+    and ms.end_date < current_date
+    and not exists (
+      select 1
+      from memberships newer
+      where newer.member_id = m.id
+        and newer.start_date > ms.start_date
+        and newer.status = 'active'
+        and newer.end_date >= current_date
+    );
+
+
+  -- Today's collection
+
+  select coalesce(sum(p.amount), 0)
+  into v_today_collection
+  from payments p
+  join members m
+    on m.id = p.member_id
+  where m.business_id = any(v_business_ids)
+    and p.payment_status in ('paid', 'partial')
+    and p.payment_date::date = current_date;
+
+
+  -- Pending amount
+
+  select coalesce(sum(
+    greatest(
+      ms.fee_amount - coalesce(
+        (
+          select sum(p.amount)
+          from payments p
+          where p.membership_id = ms.id
+            and p.payment_status in ('paid', 'partial')
+        ),
+        0
+      ),
+      0
+    )
+  ), 0)
+  into v_pending_amount
+  from memberships ms
+  join members m
+    on m.id = ms.member_id
+  where m.business_id = any(v_business_ids)
+    and ms.status = 'active';
+
+
+  return json_build_object(
+    'total_members', v_total_members,
+    'active_members', v_active_members,
+    'expiring_tomorrow', v_expiring_tomorrow,
+    'expired_members', v_expired_members,
+    'today_collection', v_today_collection,
+    'pending_amount', v_pending_amount
+  );
+
+end;
+"
+get_expiring_members,p_days integer DEFAULT 7,"TABLE(member_id uuid, member_code text, name text, phone text, photo_url text, start_date date, end_date date, fee_amount numeric, days_remaining integer)",security definer,sql,"
+  select
+    m.id,
+    m.member_code,
+    m.name,
+    m.phone,
+    m.photo_url,
+    ms.start_date,
+    ms.end_date,
+    ms.fee_amount,
+    (ms.end_date - current_date)::integer
+  from memberships ms
+  join members m
+    on m.id = ms.member_id
+  where m.business_id in (
+    select business_id
+    from business_users
+    where user_id = auth.uid()
+  )
+  and ms.status = 'active'
+  and ms.end_date between current_date
+                      and current_date + p_days
+  order by ms.end_date asc;
+"
+get_member_profile,p_member_id uuid,json,security definer,plpgsql,"
+declare
+  v_business_id uuid;
+  v_member json;
+  v_memberships json;
+  v_payments json;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  select business_id
+  into v_business_id
+  from members
+  where id = p_member_id;
+
+  if v_business_id is null then
+    raise exception 'Member not found';
+  end if;
+
+  if not exists (
+    select 1
+    from business_users
+    where user_id = auth.uid()
+      and business_id = v_business_id
+  ) then
+    raise exception 'Access denied';
+  end if;
+
+  -- MEMBER DETAILS
+
+  select json_build_object(
+    'id', m.id,
+    'member_code', m.member_code,
+    'name', m.name,
+    'phone', m.phone,
+    'address', m.address,
+    'government_id', m.government_id,
+    'photo_url', m.photo_url,
+    'status', m.status,
+    'created_at', m.created_at
+  )
+  into v_member
+  from members m
+  where m.id = p_member_id;
+
+
+  -- MEMBERSHIP HISTORY
+
+  select coalesce(
+    json_agg(
+      json_build_object(
+        'id', ms.id,
+        'plan_name', p.name,
+        'start_date', ms.start_date,
+        'end_date', ms.end_date,
+        'duration_months', ms.plan_duration_months,
+        'fee_amount', ms.fee_amount,
+        'status', ms.status
+      )
+      order by ms.start_date desc
+    ),
+    '[]'::json
+  )
+  into v_memberships
+  from memberships ms
+  left join plans p
+    on p.id = ms.plan_id
+  where ms.member_id = p_member_id;
+
+
+  -- PAYMENT HISTORY
+
+  select coalesce(
+    json_agg(
+      json_build_object(
+        'id', py.id,
+        'membership_id', py.membership_id,
+        'amount', py.amount,
+        'payment_date', py.payment_date,
+        'payment_method', py.payment_method,
+        'payment_status', py.payment_status,
+        'notes', py.notes
+      )
+      order by py.payment_date desc
+    ),
+    '[]'::json
+  )
+  into v_payments
+  from payments py
+  where py.member_id = p_member_id;
+
+
+  return json_build_object(
+    'member', v_member,
+    'memberships', v_memberships,
+    'payments', v_payments
+  );
+
+end;
+"
+get_my_business_ids,,SETOF uuid,security definer,sql,"
+  select business_id
+  from business_users
+  where user_id = auth.uid();
+"
+get_my_notifications,p_only_unread boolean DEFAULT false,"TABLE(notification_id uuid, member_id uuid, member_name text, type text, title text, message text, due_date date, is_read boolean, created_at timestamp with time zone)",security definer,sql,"
+  select
+    n.id,
+    n.member_id,
+    m.name,
+    n.type,
+    n.title,
+    n.message,
+    n.due_date,
+    n.is_read,
+    n.created_at
+  from notifications n
+  left join members m
+    on m.id = n.member_id
+  where n.business_id in (
+    select business_id
+    from business_users
+    where user_id = auth.uid()
+  )
+  and (
+    p_only_unread = false
+    or n.is_read = false
+  )
+  order by n.created_at desc;
+"
+get_unread_notification_count,,integer,security definer,sql,"
+  select count(*)::integer
+  from notifications
+  where business_id in (
+    select business_id
+    from business_users
+    where user_id = auth.uid()
+  )
+  and is_read = false;
+"
+mark_notification_read,p_notification_id uuid,boolean,security definer,plpgsql,"
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  update notifications
+  set is_read = true
+  where id = p_notification_id
+    and business_id in (
+      select business_id
+      from business_users
+      where user_id = auth.uid()
+    );
+
+  if not found then
+    raise exception 'Notification not found or access denied';
+  end if;
+
+  return true;
+
+end;
+"
+renew_membership,"p_member_id uuid, p_plan_id uuid, p_payment_amount numeric, p_payment_method text, p_payment_status text DEFAULT 'paid'::text, p_notes text DEFAULT NULL::text",uuid,security definer,plpgsql,"
+declare
+  v_business_id uuid;
+  v_duration integer;
+  v_price numeric;
+  v_latest_end_date date;
+  v_new_start_date date;
+  v_new_end_date date;
+  v_membership_id uuid;
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  -- Get member's business
+  select business_id
+  into v_business_id
+  from members
+  where id = p_member_id;
+
+  if v_business_id is null then
+    raise exception 'Member not found';
+  end if;
+
+  -- Check access
+  if not exists (
+    select 1
+    from business_users
+    where user_id = auth.uid()
+      and business_id = v_business_id
+  ) then
+    raise exception 'Access denied';
+  end if;
+
+  -- Get plan
+  select duration_months, price
+  into v_duration, v_price
+  from plans
+  where id = p_plan_id
+    and business_id = v_business_id
+    and is_active = true;
+
+  if v_duration is null then
+    raise exception 'Plan not found or inactive';
+  end if;
+
+  -- Get latest membership end date
+  select end_date
+  into v_latest_end_date
+  from memberships
+  where member_id = p_member_id
+  order by end_date desc
+  limit 1;
+
+  -- Decide new start date
+  if v_latest_end_date is not null
+     and v_latest_end_date >= current_date then
+
+    -- Existing membership still active
+    v_new_start_date := v_latest_end_date + 1;
+
+  else
+
+    -- Membership already expired
+    v_new_start_date := current_date;
+
+  end if;
+
+  -- Calculate new expiry
+  v_new_end_date := calculate_membership_end_date(
+    v_new_start_date,
+    v_duration
+  );
+
+  -- Create new membership
+  insert into memberships (
+    member_id,
+    plan_id,
+    start_date,
+    end_date,
+    plan_duration_months,
+    fee_amount,
+    status
+  )
+  values (
+    p_member_id,
+    p_plan_id,
+    v_new_start_date,
+    v_new_end_date,
+    v_duration,
+    v_price,
+    'active'
+  )
+  returning id into v_membership_id;
+
+  -- Create payment record
+  insert into payments (
+    member_id,
+    membership_id,
+    amount,
+    payment_method,
+    payment_status,
+    notes
+  )
+  values (
+    p_member_id,
+    v_membership_id,
+    p_payment_amount,
+    p_payment_method,
+    p_payment_status,
+    p_notes
+  );
+
+  return v_membership_id;
+
+end;
+"
+search_members,p_search text DEFAULT ''::text,"TABLE(member_id uuid, member_code text, name text, phone text, address text, photo_url text, status text, created_at timestamp with time zone)",security definer,sql,"
+  select
+    m.id,
+    m.member_code,
+    m.name,
+    m.phone,
+    m.address,
+    m.photo_url,
+    m.status,
+    m.created_at
+  from members m
+  where m.business_id in (
+    select business_id
+    from business_users
+    where user_id = auth.uid()
+  )
+  and (
+    trim(p_search) = ''
+    or m.name ilike '%' || trim(p_search) || '%'
+    or m.phone ilike '%' || trim(p_search) || '%'
+    or m.member_code ilike '%' || trim(p_search) || '%'
+  )
+  order by m.created_at desc;
+"
+update_member,"p_member_id uuid, p_name text, p_phone text, p_address text DEFAULT NULL::text, p_government_id text DEFAULT NULL::text, p_photo_url text DEFAULT NULL::text",boolean,security definer,plpgsql,"
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  update members
+  set
+    name = trim(p_name),
+    phone = trim(p_phone),
+    address = p_address,
+    government_id = p_government_id,
+    photo_url = coalesce(p_photo_url, photo_url),
+    updated_at = now()
+  where id = p_member_id
+    and business_id in (
+      select business_id
+      from business_users
+      where user_id = auth.uid()
+    );
+
+  if not found then
+    raise exception 'Member not found or access denied';
+  end if;
+
+  return true;
+
+end;
+"
+update_membership_statuses,,void,security definer,plpgsql,"
+begin
+
+  update memberships
+  set status = 'expired'
+  where end_date < current_date
+    and status = 'active';
+
+end;
+"
+update_plan,"p_plan_id uuid, p_name text, p_duration_months integer, p_price numeric",boolean,security definer,plpgsql,"
+begin
+
+  if auth.uid() is null then
+    raise exception 'User must be authenticated';
+  end if;
+
+  if p_duration_months <= 0 then
+    raise exception 'Duration must be greater than zero';
+  end if;
+
+  if p_price < 0 then
+    raise exception 'Price cannot be negative';
+  end if;
+
+  update plans
+  set
+    name = trim(p_name),
+    duration_months = p_duration_months,
+    price = p_price
+  where id = p_plan_id
+    and business_id in (
+      select business_id
+      from business_users
+      where user_id = auth.uid()
+    );
+
+  if not found then
+    raise exception 'Plan not found or access denied';
+  end if;
+
+  return true;
+
+end;
+"
