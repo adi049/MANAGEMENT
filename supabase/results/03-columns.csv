@@ -1,0 +1,58 @@
+table_name,pos,column_name,data_type,udt_name,max_len,is_nullable,column_default
+business_users,1,id,uuid,uuid,,NO,gen_random_uuid()
+business_users,2,user_id,uuid,uuid,,NO,
+business_users,3,business_id,uuid,uuid,,NO,
+business_users,4,role,text,text,,NO,'owner'::text
+business_users,5,created_at,timestamp with time zone,timestamptz,,YES,now()
+businesses,1,id,uuid,uuid,,NO,gen_random_uuid()
+businesses,2,name,text,text,,NO,
+businesses,3,business_type,text,text,,NO,'other'::text
+businesses,4,phone,text,text,,YES,
+businesses,5,email,text,text,,YES,
+businesses,6,address,text,text,,YES,
+businesses,7,created_at,timestamp with time zone,timestamptz,,YES,now()
+members,1,id,uuid,uuid,,NO,gen_random_uuid()
+members,2,business_id,uuid,uuid,,NO,
+members,3,member_code,text,text,,NO,
+members,4,name,text,text,,NO,
+members,5,phone,text,text,,NO,
+members,6,address,text,text,,YES,
+members,7,government_id,text,text,,YES,
+members,8,photo_url,text,text,,YES,
+members,9,status,text,text,,NO,'active'::text
+members,10,created_at,timestamp with time zone,timestamptz,,YES,now()
+members,11,updated_at,timestamp with time zone,timestamptz,,YES,now()
+memberships,1,id,uuid,uuid,,NO,gen_random_uuid()
+memberships,2,member_id,uuid,uuid,,NO,
+memberships,3,plan_id,uuid,uuid,,YES,
+memberships,4,start_date,date,date,,NO,
+memberships,5,end_date,date,date,,NO,
+memberships,6,plan_duration_months,integer,int4,,NO,
+memberships,7,fee_amount,numeric,numeric,,NO,
+memberships,8,status,text,text,,NO,'active'::text
+memberships,9,created_at,timestamp with time zone,timestamptz,,YES,now()
+notifications,1,id,uuid,uuid,,NO,gen_random_uuid()
+notifications,2,business_id,uuid,uuid,,NO,
+notifications,3,member_id,uuid,uuid,,YES,
+notifications,4,type,text,text,,NO,
+notifications,5,title,text,text,,NO,
+notifications,6,message,text,text,,NO,
+notifications,7,due_date,date,date,,YES,
+notifications,8,is_read,boolean,bool,,YES,false
+notifications,9,created_at,timestamp with time zone,timestamptz,,YES,now()
+payments,1,id,uuid,uuid,,NO,gen_random_uuid()
+payments,2,member_id,uuid,uuid,,NO,
+payments,3,membership_id,uuid,uuid,,YES,
+payments,4,amount,numeric,numeric,,NO,
+payments,5,payment_date,timestamp with time zone,timestamptz,,YES,now()
+payments,6,payment_method,text,text,,NO,'cash'::text
+payments,7,payment_status,text,text,,NO,'paid'::text
+payments,8,notes,text,text,,YES,
+payments,9,created_at,timestamp with time zone,timestamptz,,YES,now()
+plans,1,id,uuid,uuid,,NO,gen_random_uuid()
+plans,2,business_id,uuid,uuid,,NO,
+plans,3,name,text,text,,NO,
+plans,4,duration_months,integer,int4,,NO,
+plans,5,price,numeric,numeric,,NO,
+plans,6,is_active,boolean,bool,,YES,true
+plans,7,created_at,timestamp with time zone,timestamptz,,YES,now()

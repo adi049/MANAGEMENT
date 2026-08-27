@@ -1,0 +1,263 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+
+  body {
+    @apply bg-ink-950 font-sans text-zinc-300 antialiased;
+    font-feature-settings: 'cv11', 'ss01', 'tnum';
+    background-image:
+      radial-gradient(circle at 78% 8%, rgba(220, 211, 194, 0.055), transparent 24%),
+      radial-gradient(circle at 20% 90%, rgba(132, 120, 100, 0.035), transparent 28%),
+      linear-gradient(rgba(255,255,255,0.012) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.009) 1px, transparent 1px);
+    background-size: auto, auto, 44px 44px, 44px 44px;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0.18;
+    background-image: url('/assets/luna-moon-close.webp');
+    background-repeat: no-repeat;
+    background-position: 94% -18%;
+    background-size: min(34vw, 520px);
+    filter: grayscale(0.15) contrast(0.92) brightness(0.48);
+  }
+
+  ::selection {
+    @apply bg-brand-500/25 text-brand-200;
+  }
+
+  /* Quiet, dark scrollbars */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-ink-600;
+    border: 3px solid #070709;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-ink-500;
+  }
+
+  /* Universal, consistent focus affordance */
+  :focus-visible {
+    @apply outline-none;
+  }
+
+  /* Dark-native date pickers */
+  input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.55);
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-zinc-400;
+  }
+}
+
+/* ── Motion: fast, subtle, professional ─────────────────────────────── */
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-16px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    #1a1a21 25%,
+    #22222b 37%,
+    #1a1a21 63%
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+.page-enter {
+  animation: fade-up 180ms ease-out both;
+}
+
+.animate-toast-in {
+  animation: toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-indeterminate {
+  animation: indeterminate 1.15s ease-in-out infinite;
+}
+
+.animate-drawer-in {
+  animation: drawer-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .animate-toast-in,
+  .animate-drawer-in,
+  .animate-indeterminate,
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* Manual accessibility override from Settings. */
+html[data-reduce-motion='true'] *, html[data-reduce-motion='true'] *::before, html[data-reduce-motion='true'] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+
+
+/* ── LUNA lunar visual system ─────────────────────────────────────── */
+.luna-glass {
+  background: linear-gradient(145deg, rgba(24,24,29,0.82), rgba(10,10,13,0.72));
+  border-color: rgba(235,229,216,0.085) !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.045) inset, 0 22px 60px -34px rgba(0,0,0,0.95), 0 0 0 1px rgba(255,255,255,0.012);
+  backdrop-filter: blur(16px);
+}
+
+.luna-sidebar {
+  background:
+    linear-gradient(180deg, rgba(10,10,13,0.96), rgba(7,7,9,0.9)),
+    radial-gradient(circle at 85% 10%, rgba(218,207,186,0.05), transparent 28%);
+  box-shadow: 18px 0 70px -50px rgba(215,204,183,0.22);
+}
+
+.luna-header {
+  background: rgba(7,7,9,0.76);
+  border-color: rgba(235,229,216,0.075) !important;
+  backdrop-filter: blur(18px);
+}
+
+.luna-hero {
+  min-height: 260px;
+  background:
+    linear-gradient(90deg, rgba(7,7,9,0.98) 0%, rgba(7,7,9,0.9) 34%, rgba(7,7,9,0.34) 66%, rgba(7,7,9,0.18) 100%),
+    linear-gradient(180deg, rgba(7,7,9,0.12), rgba(7,7,9,0.64)),
+    url('/assets/luna-ocean-moon.webp') center right / cover no-repeat;
+  box-shadow: 0 30px 80px -55px rgba(0,0,0,0.95), inset 0 0 80px rgba(0,0,0,0.3);
+}
+
+.luna-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 75% 28%, rgba(236,227,207,0.13), transparent 23%);
+  mix-blend-mode: screen;
+}
+
+.luna-section-title {
+  letter-spacing: 0.01em;
+}
+
+.luna-stars {
+  position: relative;
+  overflow: hidden;
+}
+
+.luna-stars::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.32;
+  background-image: radial-gradient(circle, rgba(255,250,239,0.6) 0 1px, transparent 1.5px);
+  background-size: 74px 74px;
+  background-position: 12px 10px;
+  mask-image: linear-gradient(90deg, transparent, black 35%, black 75%, transparent);
+}
+
+.luna-primary-glow {
+  box-shadow: 0 14px 38px -22px rgba(220,210,190,0.58);
+}
+
+@media (max-width: 1024px) {
+  body::before {
+    opacity: 0.11;
+    background-position: 115% -8%;
+    background-size: 420px;
+  }
+}
+
+@media (max-width: 640px) {
+  body::before { opacity: 0.07; }
+  .luna-hero { min-height: 300px; background-position: 68% center; }
+}
+
+.luna-auth-visual {
+  background:
+    linear-gradient(180deg, rgba(7,7,9,0.42), rgba(7,7,9,0.94)),
+    linear-gradient(90deg, rgba(7,7,9,0.28), rgba(7,7,9,0.72)),
+    url('/assets/luna-moon-close.webp') center / cover no-repeat;
+}
+
+.luna-auth-visual::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 72% 22%, rgba(241,232,211,0.18), transparent 25%);
+}
