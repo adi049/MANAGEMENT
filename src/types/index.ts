@@ -5,7 +5,7 @@
  * Do not rename fields casually: they mirror real column names.
  */
 
-// ── Enums (values enforced by DB CHECK constraints — keep in sync) ──────────
+// ── Enums ───────────────────────────────────────────────────────────────────
 
 export type BusinessType =
   | 'library'
@@ -18,14 +18,30 @@ export type BusinessType =
   | 'other'
 
 export type MemberStatus = 'active' | 'inactive'
-export type MembershipStatus = 'active' | 'expired' | 'cancelled'
-export type PaymentMethod = 'cash' | 'upi' | 'card' | 'other'
-export type PaymentType = 'online' | 'external'
-export type PaymentStatus = 'paid' | 'pending' | 'partial'
 
-// ── Tables ──────────────────────────────────────────────────────────────────
+export type MembershipStatus =
+  | 'active'
+  | 'expired'
+  | 'cancelled'
 
-/** public.businesses — ownership is in business_users, NOT on this table. */
+export type PaymentMethod =
+  | 'cash'
+  | 'upi'
+  | 'card'
+  | 'other'
+
+export type PaymentType =
+  | 'online'
+  | 'external'
+
+export type PaymentStatus =
+  | 'paid'
+  | 'pending'
+  | 'partial'
+
+// ── Business ────────────────────────────────────────────────────────────────
+
+/** public.businesses */
 export interface Business {
   id: string
   name: string
@@ -34,7 +50,8 @@ export interface Business {
   email: string | null
   address: string | null
   created_at: string
-  /** Inactive-member retention window (days, >= 1). Added by the Phase 5 migration. */
+
+  /** Inactive-member retention window in days. */
   retention_days: number
 }
 
@@ -46,6 +63,8 @@ export interface CreateBusinessInput {
   address: string
 }
 
+// ── Members ─────────────────────────────────────────────────────────────────
+
 export interface Member {
   id: string
   business_id: string
@@ -54,21 +73,35 @@ export interface Member {
   phone: string
   address: string | null
   government_id: string | null
-  /** Storage object PATH inside the member-photos bucket (never a public URL). '' when cleared. */
+
+  /** Storage object path inside the member-photos bucket. */
   photo_url: string | null
+
   status: MemberStatus
-  /** Durable deactivation clock (Phase 5 migration). NULL while active. */
+
+  /** NULL while member is active. */
   deactivated_at: string | null
-  /** Set when moved into the archive lane; member stays 'inactive'. NULL otherwise. */
+
+  /** NULL unless member has been archived. */
   archived_at: string | null
+
   created_at: string
   updated_at: string
 }
 
 export type MemberListItem = Pick<
   Member,
-  'id' | 'member_code' | 'name' | 'phone' | 'photo_url' | 'status' | 'created_at' | 'updated_at'
+  | 'id'
+  | 'member_code'
+  | 'name'
+  | 'phone'
+  | 'photo_url'
+  | 'status'
+  | 'created_at'
+  | 'updated_at'
 >
+
+// ── Plans ───────────────────────────────────────────────────────────────────
 
 export interface Plan {
   id: string
@@ -80,7 +113,7 @@ export interface Plan {
   created_at: string
 }
 
-/** Row shape returned by the get_active_plans() RPC. */
+/** Row returned by get_active_plans() RPC. */
 export interface ActivePlan {
   plan_id: string
   name: string
@@ -88,11 +121,13 @@ export interface ActivePlan {
   price: number
 }
 
+// ── Memberships ─────────────────────────────────────────────────────────────
+
 export interface Membership {
   id: string
   member_id: string
   plan_id: string | null
-  start_date: string // date 'YYYY-MM-DD'
+  start_date: string
   end_date: string
   plan_duration_months: number
   fee_amount: number
@@ -100,12 +135,21 @@ export interface Membership {
   created_at: string
 }
 
+// ── Payments ────────────────────────────────────────────────────────────────
+
+/**
+ * public.payments
+ *
+ * payment_type:
+ * - online   = normal online/system payment
+ * - external = manually recorded payment by owner
+ */
 export interface Payment {
   id: string
   member_id: string
   membership_id: string | null
   amount: number
-  payment_date: string // timestamptz
+  payment_date: string
   payment_method: PaymentMethod
   payment_type: PaymentType
   payment_status: PaymentStatus
@@ -128,6 +172,7 @@ export interface MemberProfileResponse {
     status: MemberStatus
     created_at: string
   }
+
   memberships: Array<{
     id: string
     plan_name: string | null
@@ -137,12 +182,14 @@ export interface MemberProfileResponse {
     fee_amount: number
     status: MembershipStatus
   }>
+
   payments: Array<{
     id: string
     membership_id: string | null
     amount: number
     payment_date: string
     payment_method: PaymentMethod
+    payment_type: PaymentType
     payment_status: PaymentStatus
     notes: string | null
   }>
@@ -155,14 +202,24 @@ export interface CurrentMembershipRow {
   start_date: string
   end_date: string
   fee_amount: number
-  status: 'active' | 'expired' | 'upcoming' // computed by the backend from dates
+  status: 'active' | 'expired' | 'upcoming'
   days_remaining: number
 }
 
-// ── Directory (derived client view-models — computed from DB dates, never stored) ──
+// ── Directory / derived client view-models ──────────────────────────────────
 
-export type DerivedMemberStatus = 'active' | 'expiring' | 'expired' | 'inactive' | 'none'
-export type PaymentState = 'paid' | 'partial' | 'pending' | 'none'
+export type DerivedMemberStatus =
+  | 'active'
+  | 'expiring'
+  | 'expired'
+  | 'inactive'
+  | 'none'
+
+export type PaymentState =
+  | 'paid'
+  | 'partial'
+  | 'pending'
+  | 'none'
 
 export interface DirectoryMembershipSummary {
   id: string
@@ -174,12 +231,22 @@ export interface DirectoryMembershipSummary {
 
 export interface DirectoryRow {
   member: MemberListItem
-  /** Latest membership by end_date (null = member has never had one). */
+
+  /** Latest membership by end_date. */
   membership: DirectoryMembershipSummary | null
+
   derivedStatus: DerivedMemberStatus
   paymentState: PaymentState
 }
 
 // ── Service contract ────────────────────────────────────────────────────────
 
-export type ServiceResult<T> = { data: T; error: null } | { data: null; error: string }
+export type ServiceResult<T> =
+  | {
+      data: T
+      error: null
+    }
+  | {
+      data: null
+      error: string
+    }
